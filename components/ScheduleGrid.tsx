@@ -8,6 +8,7 @@ import type {
   ScheduleAssignment,
 } from "@/lib/types";
 import { blockedReason } from "@/lib/eligibility";
+import { fillGaps, fillSummary } from "@/lib/fill";
 import { assignmentKey } from "@/lib/types";
 import { formatDate, formatTime, monthLabel, weeksInMonth } from "@/lib/period";
 import { Badge, Button, CategoryTabs, Note, Select } from "@/components/ui";
@@ -70,6 +71,7 @@ export default function ScheduleGrid({
   const [saving, setSaving] = useState<"save" | "approve" | "delete" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState("");
+  const [fillMessage, setFillMessage] = useState("");
 
   const [confirmingSend, setConfirmingSend] = useState(false);
   // "all" sends to everyone with an address; "some" sends only to the ticked
@@ -133,6 +135,7 @@ export default function ScheduleGrid({
       )
     );
     setDirty(true);
+    setFillMessage("");
   }
 
   const weekOf = useMemo(() => {
@@ -142,6 +145,27 @@ export default function ScheduleGrid({
     );
     return map;
   }, [periodStart]);
+
+  /**
+   * Put someone in every empty class they're free for, the same way the draft
+   * does, moving others around where that's the only way. Changes stay on
+   * screen until saved, like any other edit.
+   */
+  function fillEmpty() {
+    const copy = assignments.map((a) => ({ ...a }));
+    const result = fillGaps(copy, instructors, submissions, weekOf);
+    if (result.filled.length > 0 || result.moved.length > 0) {
+      setAssignments(copy);
+      setDirty(true);
+    }
+    setFillMessage(
+      result.filled.length === 0
+        ? result.unfilled.length > 0
+          ? `Nobody else can take these yet. ${fillSummary(result)}`
+          : "Every class has someone."
+        : `${fillSummary(result)} Save to keep these changes.`
+    );
+  }
 
   /** Everyone, split into who could take this class and who couldn't (and why). */
   function whoCanTake(a: ScheduleAssignment) {
@@ -361,7 +385,7 @@ export default function ScheduleGrid({
               </span>
             )}
           </button>
-          {notesOpen && <p className="mt-1.5">{schedule.notes}</p>}
+          {notesOpen && <p className="mt-1.5 whitespace-pre-line">{schedule.notes}</p>}
         </Note>
       )}
 
@@ -379,9 +403,14 @@ export default function ScheduleGrid({
             : `${counts[filter]} ${CATEGORY_PLURAL[filter as Category].toLowerCase()}`}
         </Badge>
         {unfilled > 0 && (
-          <Badge tone="alert">
-            {unfilled} still need{unfilled === 1 ? "s" : ""} an instructor
-          </Badge>
+          <>
+            <Badge tone="alert">
+              {unfilled} still need{unfilled === 1 ? "s" : ""} an instructor
+            </Badge>
+            <Button type="button" size="sm" onClick={fillEmpty}>
+              Fill empty classes
+            </Button>
+          </>
         )}
         {load.length > 0 && (
           <span className="ml-1 text-xs font-light text-sage">
@@ -390,6 +419,12 @@ export default function ScheduleGrid({
           </span>
         )}
       </div>
+
+      {fillMessage && (
+        <Note tone="sage">
+          <p className="whitespace-pre-line">{fillMessage}</p>
+        </Note>
+      )}
 
       {weeks.length === 0 && (
         <p className="rounded-xl border border-mist/50 bg-paper px-4 py-8 text-center text-sm font-light text-sage">

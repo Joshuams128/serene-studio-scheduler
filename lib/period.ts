@@ -29,9 +29,30 @@ function parse(periodStart: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function currentMonthStart(): string {
-  const now = new Date();
-  return iso(new Date(now.getFullYear(), now.getMonth(), 1));
+/** The studio's own clock. Servers run in UTC, which is already "tomorrow"
+ *  (and on the last evening of a month, already next month) in Toronto. */
+export const STUDIO_TIME_ZONE = "America/Toronto";
+
+/** Today's year and month as the studio sees it, wherever this code runs. */
+function studioToday(now: Date): { year: number; month: number } {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: STUDIO_TIME_ZONE,
+      year: "numeric",
+      month: "numeric",
+    }).formatToParts(now);
+    const year = Number(parts.find((p) => p.type === "year")?.value);
+    const month = Number(parts.find((p) => p.type === "month")?.value);
+    if (year && month) return { year, month: month - 1 };
+  } catch {
+    // Fall through to the machine's own clock.
+  }
+  return { year: now.getFullYear(), month: now.getMonth() };
+}
+
+export function currentMonthStart(now: Date = new Date()): string {
+  const { year, month } = studioToday(now);
+  return iso(new Date(year, month, 1));
 }
 
 export function addMonths(periodStart: string, months: number): string {
@@ -39,8 +60,8 @@ export function addMonths(periodStart: string, months: number): string {
   return iso(new Date(d.getFullYear(), d.getMonth() + months, 1));
 }
 
-export function nextMonthStart(): string {
-  return addMonths(currentMonthStart(), 1);
+export function nextMonthStart(now: Date = new Date()): string {
+  return addMonths(currentMonthStart(now), 1);
 }
 
 /** "September 2026" */
@@ -147,6 +168,15 @@ export function weeksInMonth(periodStart: string): Week[] {
       w.dates[w.dates.length - 1]
     )}`,
   }));
+}
+
+/** date -> 1-indexed week of the month. Built once, reused everywhere. */
+export function weekMap(periodStart: string): Map<string, number> {
+  const map = new Map<string, number>();
+  weeksInMonth(periodStart).forEach((w, i) =>
+    w.dates.forEach((d) => map.set(d, i + 1))
+  );
+  return map;
 }
 
 /** "9:00 AM" from a "09:00" or "09:00:00" time string. */
