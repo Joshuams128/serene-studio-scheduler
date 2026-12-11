@@ -100,6 +100,9 @@ const SCHEDULE_TOOL = {
   },
 };
 
+/** Total time the AI step may take, retries included (route limit is 300s). */
+const AI_DEADLINE_MS = 240_000;
+
 export async function generateSchedule({
   periodStart,
   instructors,
@@ -124,9 +127,10 @@ export async function generateSchedule({
     };
   }
 
-  // Kept well inside the function's time limit: if the AI is slow or down,
-  // the draft is still built from availability alone rather than failing.
-  const client = new Anthropic({ apiKey, timeout: 150_000, maxRetries: 1 });
+  // One deadline for the whole AI step, retries included, kept well inside the
+  // route's 300-second limit: if the AI is slow or down, the draft is still
+  // built from availability alone rather than the request being cut off.
+  const client = new Anthropic({ apiKey, timeout: AI_DEADLINE_MS, maxRetries: 1 });
 
   const instructorData = instructors.map((i) => {
     const sub = submissions.find((s) => s.instructor_id === i.id);
@@ -241,7 +245,7 @@ export async function generateSchedule({
             )}`,
         },
       ],
-    });
+    }, { signal: AbortSignal.timeout(AI_DEADLINE_MS) });
 
     const toolUse = message.content.find(
       (block): block is Anthropic.ToolUseBlock => block.type === "tool_use"

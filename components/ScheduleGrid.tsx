@@ -153,7 +153,9 @@ export default function ScheduleGrid({
    */
   function fillEmpty() {
     const copy = assignments.map((a) => ({ ...a }));
-    const result = fillGaps(copy, instructors, submissions, weekOf);
+    // Only people still on the team, the same as when the draft is built.
+    const team = instructors.filter((i) => i.active);
+    const result = fillGaps(copy, team, submissions, weekOf);
     if (result.filled.length > 0 || result.moved.length > 0) {
       setAssignments(copy);
       setDirty(true);
