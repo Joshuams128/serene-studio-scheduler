@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { normalizeSlots } from "@/lib/availability";
+import { formatKey } from "@/lib/eligibility";
+import { isValidPeriod, toMonthStart } from "@/lib/period";
 
 // Public route — access is controlled by knowing the instructor's unique
 // invite token, not a login. Only the token owner can see/submit their own
@@ -8,8 +11,23 @@ export async function POST(req: Request) {
   const { token, periodStart, availableSlots, preferences, formatsTaught, minPerWeek, maxPerWeek } =
     await req.json();
 
-  if (!token || !periodStart) {
+  if (!token || !isValidPeriod(periodStart)) {
     return NextResponse.json({ error: "Missing token or periodStart" }, { status: 400 });
+  }
+
+  // One shape for every slot: real days, "HH:MM" times, end after start, and
+  // touching windows joined. Anything malformed would otherwise make the
+  // person look unavailable when the schedule is drafted.
+  const { slots, dropped } = normalizeSlots(availableSlots);
+  if (slots.length === 0) {
+    return NextResponse.json(
+      {
+        error: dropped
+          ? "Those times don't look right — check that each one ends after it starts."
+          : "Pick at least one time you're free before sending.",
+      },
+      { status: 400 }
+    );
   }
 
   const db = supabaseAdmin();
@@ -28,16 +46,24 @@ export async function POST(req: Request) {
   // profile in step with what they just told us. Scoped by their own token —
   // they can only ever edit their own record.
   if (Array.isArray(formatsTaught)) {
-    await db
-      .from("instructors")
-      .update({ formats_taught: formatsTaught.filter(Boolean) })
-      .eq("id", instructor.id);
+    // Trim, and drop repeats that only differ in capitals ("Reformer" and
+    // "reformer"), keeping the first spelling.
+    const seen = new Set<string>();
+    const formats: string[] = [];
+    for (const f of formatsTaught) {
+      if (typeof f !== "string" || !f.trim()) continue;
+      const key = formatKey(f);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      formats.push(f.trim().replace(/\s+/g, " "));
+    }
+    await db.from("instructors").update({ formats_taught: formats }).eq("id", instructor.id);
   }
 
   const row = {
     instructor_id: instructor.id,
-    period_start: periodStart,
-    available_slots: availableSlots ?? [],
+    period_start: toMonthStart(periodStart),
+    available_slots: slots,
     preferences: preferences ?? "",
     submitted_at: new Date().toISOString(),
   };
@@ -56,7 +82,7 @@ export async function POST(req: Request) {
   }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, instructorName: instructor.name });
+  return NextResponse.json({ ok: true, instructorName: instructor.name, slots, dropped });
 }
 
 /** A whole number of classes per week, or null for "no limit". */

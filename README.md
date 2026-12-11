@@ -166,8 +166,19 @@ the rules above, which run over each person's **whole** month.
 
 Beyond that it balances the load across the month, keeps each instructor's week
 consistent, and tries to give the same person the same recurring class each week
-so members see a familiar face. When it can't fill something without breaking a
-rule, it leaves the slot empty and says why.
+so members see a familiar face.
+
+After the AI draft, the app itself goes back over every empty class
+(`lib/fill.ts`). It puts in anyone who is free, covers the format and isn't
+already working, hardest-to-cover classes first. If nobody is left, it tries a
+short chain of swaps — e.g. moving someone off a Mat class that another person
+can take, so they can cover the Reformer class only they teach. The same pass
+runs from the **Fill empty classes** button on the draft. Windows given in
+pieces (5–6 and 6–8) count as one, and format names match whatever the
+capitals. Anything still empty is listed in the draft notes with the reason
+(nobody covers it, nobody said they're free then, or everyone free is already
+booked or at their limit). If the AI step fails or times out, the draft is
+built from availability alone rather than not at all.
 
 ---
 
@@ -218,6 +229,8 @@ Change them in that one file and every default, hint and warning follows.
    | `SCHEDULE_REPLY_TO` | Optional — where instructor replies land |
 
 3. **Run** — `npm install && npm run dev`, then open http://localhost:3000.
+4. **Test** — `npm test` checks gap-filling against realistic and random
+   months, plus cleaning of submitted times. No database or API key needed.
 
 ---
 

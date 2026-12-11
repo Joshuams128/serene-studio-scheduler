@@ -4,6 +4,10 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { generateSchedule } from "@/lib/claude";
 import { normalizeStudioHours } from "@/lib/studio";
 
+// Drafting a busy month with the AI can take a minute or two. The AI call
+// itself gives up well before this, and the rules-only draft takes it over.
+export const maxDuration = 300;
+
 export async function POST(req: Request) {
   if (!(await isAuthed())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
